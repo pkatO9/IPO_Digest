@@ -60,6 +60,7 @@ services:
     restart: unless-stopped
     environment:
       SCRAPER_LOG_LEVEL: ${SCRAPER_LOG_LEVEL:-INFO}
+      SCRAPER_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/ipodigest
     depends_on:
       postgres:
         condition: service_healthy

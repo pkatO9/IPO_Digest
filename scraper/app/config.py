@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SCRAPER_")
 
     log_level: str = "INFO"
+    # Async SQLAlchemy URL for the ipodigest database
+    database_url: str = "postgresql+asyncpg://ipodigest:ipodigest@localhost:5432/ipodigest"
 
 
 @lru_cache

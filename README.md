@@ -65,6 +65,47 @@ curl http://localhost:8000/health   # -> {"status":"ok","version":"0.1.0"}
 
 Inside workflows, call the scraper at `http://ipo-scraper:8000`.
 
+## The digest workflow
+
+A ready-made workflow lives at
+[deploy/n8n/ipo-digest-workflow.json](deploy/n8n/ipo-digest-workflow.json):
+Schedule (12:00 IST) → GET `http://ipo-scraper:8000/digest` → IF any active
+IPOs → format → Telegram to the group, with the HTTP node's error output wired
+to a Telegram DM to you (a 502 from the scraper fails the node and takes that
+branch; "no active IPOs" is a normal 200 and posts a short note instead).
+
+To set it up:
+
+1. In n8n: **Workflows → ⋯ → Import from File** and pick the JSON.
+2. Create the Telegram credential once (**Credentials → New → Telegram**),
+   paste the bot token from @BotFather — n8n's encrypted store is the only
+   place this token lives. Select that credential in all three Telegram nodes.
+3. Replace the placeholder chat IDs: `REPLACE_WITH_GROUP_CHAT_ID` in
+   "Send digest to group" and "Send 'no IPOs' note" (the group's `-100...` ID),
+   and `REPLACE_WITH_YOUR_PERSONAL_CHAT_ID` in "Alert me on failure". To find
+   them: add the bot to the group / DM it once, then open
+   `https://api.telegram.org/bot<TOKEN>/getUpdates` and read `chat.id`.
+4. Test before activating: click **Execute Workflow** and inspect each node's
+   output; temporarily break the HTTP Request URL and execute again to confirm
+   the failure DM reaches you; restore the URL, then toggle **Active**.
+
+The 12:00 IST schedule relies on the workflow timezone (set in the JSON) and
+`GENERIC_TIMEZONE=Asia/Kolkata` from the compose file.
+
+## Running the scraper tests
+
+```bash
+cd scraper
+uv run pytest
+```
+
+Parser/classification tests run standalone. The persistence/digest integration
+tests need a real Postgres: with Docker available they spin one up via
+testcontainers automatically; otherwise point them at any reachable server
+with `SCRAPER_TEST_DATABASE_URL=postgresql+asyncpg://user:pass@host:port/dbname`
+(the suite runs Alembic migrations and truncates `ipo_snapshots` between tests —
+use a dedicated test database). Without either, those tests skip.
+
 ## Production (Azure VM)
 
 - Point your domain's DNS at the VM, open ports 80/443.

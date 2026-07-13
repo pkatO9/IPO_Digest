@@ -1,0 +1,187 @@
+{
+  "name": "IPO Digest",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "nodes": [
+    {
+      "id": "schedule-trigger",
+      "name": "Every day 12:00 IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 12 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fetch-digest",
+      "name": "Fetch digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 0],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "url": "http://ipo-scraper:8000/digest",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "if-active-ipos",
+      "name": "Any active IPOs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, -40],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "has-groups",
+              "leftValue": "={{ $json.groups.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "format-digest",
+      "name": "Format digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, -120],
+      "parameters": {
+        "jsCode": "const { date, groups } = $input.first().json;\n\nconst labelEmoji = (label) => {\n  if (label === 'Closing Today') return '\\u{1F534}';\n  if (label === 'Day 1') return '\\u{1F7E2}';\n  return '\\u{1F7E1}'; // Day 2+\n};\n\nconst trendArrow = { up: '\\u2191', down: '\\u2193', flat: '\\u2192', new: '\\u{1F195}' };\n\n// Legacy-Markdown special characters in IPO names would break parsing\nconst escapeMd = (s) => s.replace(/([_*`\\[])/g, '\\\\$1');\n\nconst lines = [`\\u{1F4CA} *IPO Digest \\u2014 ${date}*`];\n\nfor (const group of groups) {\n  lines.push('');\n  lines.push(`${labelEmoji(group.label)} *${group.label}*`);\n  for (const ipo of group.ipos) {\n    const gmp = ipo.gmp == null\n      ? 'GMP --'\n      : `GMP \\u20B9${ipo.gmp} ${trendArrow[ipo.trend] ?? ''}`.trimEnd();\n    const parts = [gmp];\n    if (ipo.subscription_times != null) parts.push(`Sub ${ipo.subscription_times}x`);\n    if (ipo.price_band) parts.push(`Band \\u20B9${ipo.price_band}`);\n    if (ipo.lot_size != null) parts.push(`Lot ${ipo.lot_size}`);\n    lines.push(`\\u2022 *${escapeMd(ipo.name)}* \\u2014 ${parts.join(' | ')}`);\n  }\n}\n\nreturn [{ json: { message: lines.join('\\n') } }];"
+      }
+    },
+    {
+      "id": "send-digest",
+      "name": "Send digest to group",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [880, -120],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "REPLACE_WITH_GROUP_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      }
+    },
+    {
+      "id": "send-no-ipos",
+      "name": "Send 'no IPOs' note",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [660, 60],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "REPLACE_WITH_GROUP_CHAT_ID",
+        "text": "No active IPOs today",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "alert-failure",
+      "name": "Alert me on failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [440, 160],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "REPLACE_WITH_YOUR_PERSONAL_CHAT_ID",
+        "text": "={{ '⚠️ IPO Digest failed: ' + ($json.error?.message ?? JSON.stringify($json.error ?? $json)) }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day 12:00 IST": {
+      "main": [
+        [
+          {
+            "node": "Fetch digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch digest": {
+      "main": [
+        [
+          {
+            "node": "Any active IPOs?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert me on failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any active IPOs?": {
+      "main": [
+        [
+          {
+            "node": "Format digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send 'no IPOs' note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format digest": {
+      "main": [
+        [
+          {
+            "node": "Send digest to group",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -24,6 +24,8 @@ RUN groupadd --system scraper && useradd --system --gid scraper --create-home sc
 WORKDIR /app
 COPY --from=builder --chown=scraper:scraper /app/.venv ./.venv
 COPY --chown=scraper:scraper app ./app
+COPY --chown=scraper:scraper alembic.ini ./alembic.ini
+COPY --chown=scraper:scraper migrations ./migrations
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
@@ -31,4 +33,5 @@ ENV PATH="/app/.venv/bin:$PATH" \
 USER scraper
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Apply pending migrations, then serve
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

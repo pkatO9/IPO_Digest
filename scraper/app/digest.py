@@ -8,14 +8,18 @@ from datetime import date, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.classification import subscription_day_label
-from app.models import IPO, IPOStatus
+from app.models import IPO
 from app.repository import normalize_name, snapshots_by_name, upsert_snapshots
 from app.schemas import DigestGroup, DigestIPO, DigestResponse
 from app.trends import gmp_trend
 
 logger = logging.getLogger(__name__)
 
-ACTIVE_STATUSES = {IPOStatus.OPEN, IPOStatus.CLOSING_TODAY}
+
+def _is_active(label: str) -> bool:
+    # Active = inside the subscription window, judged purely by dates so it
+    # never disagrees with the label we group by.
+    return label.startswith("Day ") or label == "Closing Today"
 
 
 def _group_sort_key(label: str) -> tuple[int, int]:
@@ -41,9 +45,9 @@ async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> D
                 ipo.name,
                 ipo.open_date,
             )
-        if ipo.status not in ACTIVE_STATUSES:
-            continue
         label = subscription_day_label(ipo.open_date, ipo.close_date, today)
+        if not _is_active(label):
+            continue
         groups.setdefault(label, []).append(
             DigestIPO(
                 name=ipo.name,
