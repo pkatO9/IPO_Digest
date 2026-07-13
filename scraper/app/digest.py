@@ -1,0 +1,69 @@
+"""Build the daily digest: persist today's scrape, compute day-over-day
+GMP trends against yesterday's snapshots, and group the currently-active
+IPOs by their position in the subscription window."""
+
+import logging
+from datetime import date, timedelta
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.classification import subscription_day_label
+from app.models import IPO, IPOStatus
+from app.repository import normalize_name, snapshots_by_name, upsert_snapshots
+from app.schemas import DigestGroup, DigestIPO, DigestResponse
+from app.trends import gmp_trend
+
+logger = logging.getLogger(__name__)
+
+ACTIVE_STATUSES = {IPOStatus.OPEN, IPOStatus.CLOSING_TODAY}
+
+
+def _group_sort_key(label: str) -> tuple[int, int]:
+    # Day 1, Day 2, ..., Closing Today
+    if label.startswith("Day "):
+        return (0, int(label.removeprefix("Day ")))
+    return (1, 0)
+
+
+async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> DigestResponse:
+    await upsert_snapshots(session, ipos, today)
+    prior = await snapshots_by_name(session, today - timedelta(days=1))
+
+    groups: dict[str, list[DigestIPO]] = {}
+    for ipo in ipos:
+        prior_row = prior.get(normalize_name(ipo.name))
+        trend = gmp_trend(ipo.gmp, prior_row)
+        if prior_row is None and ipo.open_date is not None and ipo.open_date < today:
+            # Was on the site yesterday but didn't match any prior-day row:
+            # either the first-ever scrape, or a name-matching gap to fix.
+            logger.warning(
+                "no prior-day snapshot for %r (open %s) — possible name-matching gap",
+                ipo.name,
+                ipo.open_date,
+            )
+        if ipo.status not in ACTIVE_STATUSES:
+            continue
+        label = subscription_day_label(ipo.open_date, ipo.close_date, today)
+        groups.setdefault(label, []).append(
+            DigestIPO(
+                name=ipo.name,
+                status=ipo.status,
+                gmp=ipo.gmp,
+                trend=trend,
+                subscription_times=ipo.subscription_times,
+                price_band=ipo.price_band,
+                lot_size=ipo.lot_size,
+                issue_size=ipo.issue_size,
+                open_date=ipo.open_date,
+                close_date=ipo.close_date,
+                listing_date=ipo.listing_date,
+            )
+        )
+
+    return DigestResponse(
+        date=today,
+        groups=[
+            DigestGroup(label=label, ipos=sorted(groups[label], key=lambda i: i.name))
+            for label in sorted(groups, key=_group_sort_key)
+        ],
+    )
