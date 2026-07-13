@@ -1,6 +1,6 @@
 # Full criteria spec (from Aniruddh, 2026-07-13) + automatability assessment
 
-Source-of-truth detail for every non-GMP criterion in `scoring_weights`, as specified by the team, plus an honest read on how automatable each actually is given what we've already confirmed works (NSE's `ipo-detail` API, the RHP zip link, investorgain's JSON feed — see `PLAN.md` §0/§2 and `RESEARCH_ADDENDUM.md`).
+Source-of-truth detail for every non-GMP criterion in `scoring_weights`, as specified by the team, plus an honest read on how automatable each actually is given what we've already confirmed works (NSE's `ipo-detail` API, the RHP zip link, investorgain's JSON feed — see `PLAN.md` for current status and what's left).
 
 Bucketed by effort, since this determines what order to build them in:
 
