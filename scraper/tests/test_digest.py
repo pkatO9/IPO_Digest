@@ -187,8 +187,17 @@ def test_parse_report_allow_empty(report_data):
 
 
 @pytest.fixture
-async def client(db_session):
+async def client(db_session, monkeypatch):
     app.dependency_overrides[get_session] = lambda: db_session
+
+    async def fake_current_ipos():
+        # Empty by default: no NSE match for anything -> enrichment no-ops,
+        # same as "NSE doesn't list this IPO" in production. Tests that
+        # need real NSE-enrichment behavior monkeypatch this themselves.
+        return []
+
+    monkeypatch.setattr("app.main.fetch_current_ipos", fake_current_ipos)
+
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
@@ -200,6 +209,7 @@ async def test_digest_endpoint_happy_path(client, db_session, report_data, monke
         return report_data
 
     monkeypatch.setattr("app.fetcher.fetch_report", fake_fetch)
+    monkeypatch.setattr("app.main.today_ist", lambda: FROZEN_TODAY)
     response = await client.get("/digest")
 
     assert response.status_code == 200
@@ -253,6 +263,11 @@ async def test_updated_weight_takes_effect_on_next_digest(client, monkeypatch, r
         return report_data
 
     monkeypatch.setattr("app.fetcher.fetch_report", fake_fetch)
+    # Freeze "today" to match the fixture's designed date — the fixture's
+    # IPOs are only in an active window around FROZEN_TODAY, and unlike
+    # build_digest() (called directly elsewhere with today=FROZEN_TODAY),
+    # the real /digest route derives "today" from the wall clock.
+    monkeypatch.setattr("app.main.today_ist", lambda: FROZEN_TODAY)
 
     # Zero out gmp's weight -> nothing left with a scorer -> unscored
     await client.put("/weights/gmp", json={"weight": 0.0})

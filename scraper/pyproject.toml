@@ -24,6 +24,9 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+filterwarnings = [
+    "ignore:.*looks more like a URL.*:bs4._warnings.MarkupResemblesLocatorWarning",
+]
 
 [build-system]
 requires = ["hatchling"]

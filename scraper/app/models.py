@@ -29,3 +29,33 @@ class IPO(BaseModel):
     boa_date: date | None = None
     listing_date: date | None = None
     issue_size: str | None = None
+
+    # NSE-sourced enrichment (app.nse) — populated at digest time, not
+    # persisted to ipo_snapshots (see app/digest.py). None means "no NSE
+    # data for this IPO yet", same as any other not-yet-fetched field.
+    qib_subscription: float | None = None
+    nii_subscription: float | None = None
+    retail_subscription: float | None = None
+    has_fresh_issue: bool | None = None
+    has_offer_for_sale: bool | None = None
+    lead_managers: str | None = None
+    registrar: str | None = None
+    rhp_url: str | None = None
+    nse_raw_fields: dict[str, str] | None = None
+
+
+class NSEIpoDetail(BaseModel):
+    """Parsed output of app.nse.parse_ipo_detail — see that module for the
+    fetch/parse logic and why several fields stay as free text."""
+
+    symbol: str
+    issue_size_text: str | None = None
+    has_fresh_issue: bool = False
+    has_offer_for_sale: bool = False
+    lead_managers: str | None = None
+    registrar: str | None = None
+    rhp_url: str | None = None
+    qib_subscription: float | None = None
+    nii_subscription: float | None = None
+    retail_subscription: float | None = None
+    raw_fields: dict[str, str] = {}
