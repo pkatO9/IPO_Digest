@@ -1,0 +1,9 @@
+# Local development only — copy to docker-compose.override.yml to expose the
+# scraper on the host so you can `curl http://localhost:8000/health`.
+# docker compose picks up docker-compose.override.yml automatically.
+# Do NOT use in production: the scraper must only be reachable on the Docker
+# network by n8n (http://ipo-scraper:8000).
+services:
+  ipo-scraper:
+    ports:
+      - "8000:8000"
