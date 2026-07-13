@@ -19,6 +19,9 @@ class IPO(BaseModel):
     # Grey market premium in rupees. None when the site reports "--"
     # (no grey-market activity) — deliberately distinct from a real 0.
     gmp: float | None = None
+    # GMP as a percentage of issue price — comparable across price bands,
+    # unlike the rupee value. Used for scoring.
+    gmp_percent: float | None = None
     subscription_times: float | None = None
     lot_size: int | None = None
     open_date: date | None = None

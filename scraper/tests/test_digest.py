@@ -51,7 +51,15 @@ async def test_first_scrape_all_new(db_session, report_data):
     laser = digest_ipo(digest, "Laser Power & Infra")
     assert laser.trend is Trend.NEW
     assert laser.gmp == 28.0
+    assert laser.gmp_percent == 13.08
     assert laser.subscription_times == 2.96
+    assert laser.allotment_odds == round(1 / 2.96, 3)
+    # 13.08% GMP -> (13.08/50)*100 = 26.16, from the seeded scoring_weights migration
+    assert laser.score == 26.2
+    assert laser.weight_coverage == 1.0
+    # Every non-GMP criterion from the seeded migration has no scorer yet
+    assert "Anchor Investors" in digest.pending_criteria
+    assert "IPO Use of Funds (RHP)" in digest.pending_criteria
     # All scraped mainboard IPOs were persisted, not just active ones
     assert await snapshot_count(db_session, FROZEN_TODAY) == 10
 
@@ -196,7 +204,7 @@ async def test_digest_endpoint_happy_path(client, db_session, report_data, monke
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"date", "groups"}
+    assert set(body) == {"date", "groups", "pending_criteria"}
     # Snapshots persisted under the real (IST) run date
     assert await snapshot_count(db_session, date.fromisoformat(body["date"])) == 10
 
@@ -212,3 +220,44 @@ async def test_scrape_parse_error_returns_502(client, monkeypatch):
     detail = response.json()["detail"]
     assert detail["error"] == "scrape_parse_error"
     assert "unexpected API response" in detail["message"]
+
+
+async def test_get_weights_returns_seeded_rows(client):
+    response = await client.get("/weights")
+    assert response.status_code == 200
+    body = response.json()
+    gmp = next(w for w in body if w["criterion"] == "gmp")
+    assert gmp == {"criterion": "gmp", "label": "Grey Market Premium", "weight": 0.5, "has_scorer": True}
+    # Seeded pending criterion from the migration
+    assert any(w["criterion"] == "anchor_investors" and w["has_scorer"] is False for w in body)
+
+
+async def test_put_weight_updates_and_persists(client):
+    response = await client.put("/weights/gmp", json={"weight": 0.8})
+    assert response.status_code == 200
+    assert response.json()["weight"] == 0.8
+
+    # Persisted, not just echoed back
+    refetched = await client.get("/weights")
+    gmp = next(w for w in refetched.json() if w["criterion"] == "gmp")
+    assert gmp["weight"] == 0.8
+
+
+async def test_put_weight_unknown_criterion_404s(client):
+    response = await client.put("/weights/not-a-real-criterion", json={"weight": 1.0})
+    assert response.status_code == 404
+
+
+async def test_updated_weight_takes_effect_on_next_digest(client, monkeypatch, report_data):
+    async def fake_fetch(today):
+        return report_data
+
+    monkeypatch.setattr("app.fetcher.fetch_report", fake_fetch)
+
+    # Zero out gmp's weight -> nothing left with a scorer -> unscored
+    await client.put("/weights/gmp", json={"weight": 0.0})
+    response = await client.get("/digest")
+    body = response.json()
+    laser = next(i for g in body["groups"] for i in g["ipos"] if i["name"] == "Laser Power & Infra")
+    assert laser["score"] is None
+    assert laser["verdict"] == "unscored"

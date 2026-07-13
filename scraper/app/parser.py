@@ -81,17 +81,33 @@ def _parse_name(row: dict) -> tuple[str, bool, IPOStatus | None]:
     return name, is_sme, badge_status
 
 
-def _parse_gmp(row: dict) -> float | None:
-    """GMP cell looks like '&#8377;<b>28</b> (13.08%)...'; '--' means no data."""
-    cell = BeautifulSoup(str(row.get("GMP", "")), "html.parser")
+_GMP_PERCENT_RE = re.compile(r"\(\s*(-?[\d,]+(?:\.\d+)?)\s*%\s*\)")
+
+
+def _parse_gmp(row: dict) -> tuple[float | None, float | None]:
+    """GMP cell looks like '&#8377;<b>28</b> (13.08%)...'; '--' means no data.
+
+    Returns (rupee_value, percent). The percentage is what's comparable
+    across IPOs at different price bands (a flat rupee GMP means very
+    different things on a ₹200 stock vs. a ₹2,000 one) — the site always
+    renders a percentage, even a fake "(0.00%)" when the rupee GMP itself
+    is "--", so percent is only trusted when the rupee value parses to a
+    real number.
+    """
+    raw_cell = str(row.get("GMP", ""))
+    cell = BeautifulSoup(raw_cell, "html.parser")
     bold = cell.find("b")
-    raw = bold.get_text(strip=True) if bold else _text(str(row.get("GMP", "")))
+    raw = bold.get_text(strip=True) if bold else _text(raw_cell)
     if raw in _MISSING_VALUES:
-        return None
+        return None, None
     try:
-        return float(raw.replace(",", ""))
+        value = float(raw.replace(",", ""))
     except ValueError as exc:
         raise ScraperParseError(f"unparseable GMP value: {raw!r}") from exc
+
+    match = _GMP_PERCENT_RE.search(_text(raw_cell))
+    percent = float(match.group(1).replace(",", "")) if match else None
+    return value, percent
 
 
 def _parse_subscription(row: dict) -> float | None:
@@ -164,12 +180,14 @@ def _parse_row(row: dict, today: date) -> IPO:
     open_date = _parse_date(row, "Open", "~Srt_Open", today)
     close_date = _parse_date(row, "Close", "~Srt_Close", today)
     status = badge_status or status_from_dates(open_date, close_date, today)
+    gmp, gmp_percent = _parse_gmp(row)
     return IPO(
         name=name,
         is_sme=is_sme,
         status=status,
         price_band=_price_band(row),
-        gmp=_parse_gmp(row),
+        gmp=gmp,
+        gmp_percent=gmp_percent,
         subscription_times=_parse_subscription(row),
         lot_size=_parse_lot_size(row),
         open_date=open_date,

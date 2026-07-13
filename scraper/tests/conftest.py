@@ -58,6 +58,21 @@ def migrated_database_url(database_url: str) -> str:
     return database_url
 
 
+def _seed_weights() -> dict[str, float]:
+    """criterion -> weight from the 0003 migration's seed data, loaded
+    straight from that file (its name isn't a valid module name for a
+    plain import) so tests can reset scoring_weights after tests that
+    edit it via the /weights endpoint, the same way ipo_snapshots is
+    truncated below."""
+    import importlib.util
+
+    path = SCRAPER_DIR / "migrations" / "versions" / "0003_create_scoring_weights.py"
+    spec = importlib.util.spec_from_file_location("_scoring_weights_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    return {criterion: w for criterion, _label, w, _has_scorer in migration.SEED_ROWS}
+
+
 @pytest.fixture
 async def db_session(migrated_database_url: str):
     engine = create_async_engine(migrated_database_url)
@@ -68,4 +83,9 @@ async def db_session(migrated_database_url: str):
     finally:
         async with engine.begin() as conn:
             await conn.execute(text("TRUNCATE ipo_snapshots"))
+            for criterion, w in _seed_weights().items():
+                await conn.execute(
+                    text("UPDATE scoring_weights SET weight = :w WHERE criterion = :c"),
+                    {"w": w, "c": criterion},
+                )
         await engine.dispose()

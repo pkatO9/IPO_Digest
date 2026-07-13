@@ -37,6 +37,7 @@ def test_mainboard_closing_today_row_fields(report_data):
     assert ipo.is_sme is False
     assert ipo.status is IPOStatus.CLOSING_TODAY
     assert ipo.gmp == 28.0
+    assert ipo.gmp_percent == 13.08
     assert ipo.subscription_times == 2.96
     assert ipo.open_date == date(2026, 7, 9)
     assert ipo.close_date == date(2026, 7, 13)
@@ -45,12 +46,15 @@ def test_mainboard_closing_today_row_fields(report_data):
 def test_negative_gmp_preserved(report_data):
     ipo = by_name(parse_report(report_data, today=FROZEN_TODAY), "Waterways Leisure Tourism")
     assert ipo.gmp == -51.0
+    assert ipo.gmp_percent == -6.31
 
 
 def test_missing_gmp_is_none_even_with_subscription(report_data):
     # Vinit Mobile has a real subscription number but "--" GMP
     ipo = by_name(parse_report(report_data, today=FROZEN_TODAY), "Vinit Mobile")
     assert ipo.gmp is None
+    # Site prints a fake "(0.00%)" alongside "--"; must not be trusted as real
+    assert ipo.gmp_percent is None
     assert ipo.subscription_times == 1.62
 
 

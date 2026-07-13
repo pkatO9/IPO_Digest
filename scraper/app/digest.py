@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.classification import subscription_day_label
 from app.models import IPO
-from app.repository import normalize_name, snapshots_by_name, upsert_snapshots
+from app.repository import list_weights, normalize_name, snapshots_by_name, upsert_snapshots
 from app.schemas import DigestGroup, DigestIPO, DigestResponse
+from app.scoring import allotment_odds, pending_criteria, score_ipo
 from app.trends import gmp_trend
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ def _group_sort_key(label: str) -> tuple[int, int]:
 async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> DigestResponse:
     await upsert_snapshots(session, ipos, today)
     prior = await snapshots_by_name(session, today - timedelta(days=1))
+    weights = await list_weights(session)
 
     groups: dict[str, list[DigestIPO]] = {}
     for ipo in ipos:
@@ -58,19 +60,26 @@ async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> D
         )
         if not (_is_active(label) or upcoming_soon):
             continue
+        result = score_ipo(ipo, weights)
         groups.setdefault(label, []).append(
             DigestIPO(
                 name=ipo.name,
                 status=ipo.status,
                 gmp=ipo.gmp,
+                gmp_percent=ipo.gmp_percent,
                 trend=trend,
                 subscription_times=ipo.subscription_times,
+                allotment_odds=allotment_odds(ipo),
                 price_band=ipo.price_band,
                 lot_size=ipo.lot_size,
                 issue_size=ipo.issue_size,
                 open_date=ipo.open_date,
                 close_date=ipo.close_date,
                 listing_date=ipo.listing_date,
+                score=result.score,
+                verdict=result.verdict,
+                weight_coverage=result.weight_coverage,
+                skipped_no_data=result.skipped_no_data,
             )
         )
 
@@ -85,4 +94,5 @@ async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> D
             DigestGroup(label=label, ipos=sorted(groups[label], key=ipo_sort_key(label)))
             for label in sorted(groups, key=_group_sort_key)
         ],
+        pending_criteria=pending_criteria(weights),
     )

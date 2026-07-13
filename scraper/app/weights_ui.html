@@ -1,0 +1,161 @@
+<title>IPO Digest — Scoring Weights</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    max-width: 720px;
+    margin: 2rem auto;
+    padding: 0 1rem;
+    line-height: 1.4;
+  }
+  h1 { font-size: 1.3rem; margin-bottom: 0.2rem; }
+  p.sub { opacity: 0.7; margin-top: 0; font-size: 0.9rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
+  th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 1px solid rgba(128,128,128,0.25); }
+  th { font-size: 0.8rem; text-transform: uppercase; opacity: 0.6; font-weight: 600; }
+  input[type="number"] {
+    width: 5.5rem; padding: 0.3rem; font-size: 1rem;
+    border: 1px solid rgba(128,128,128,0.4); border-radius: 6px;
+    background: transparent; color: inherit;
+  }
+  input[type="range"] { width: 100%; vertical-align: middle; }
+  .badge {
+    display: inline-block; font-size: 0.7rem; padding: 0.1rem 0.5rem;
+    border-radius: 999px; font-weight: 600;
+  }
+  .badge.live { background: #1a7f37; color: white; }
+  .badge.pending { background: rgba(128,128,128,0.3); }
+  .row-controls { display: flex; align-items: center; gap: 0.6rem; }
+  .status { font-size: 0.8rem; opacity: 0.6; min-width: 3.5rem; }
+  .status.saved { color: #1a7f37; opacity: 1; }
+  .status.saving { opacity: 0.5; }
+  .status.error { color: #cf222e; opacity: 1; }
+  #total { margin-top: 1rem; font-size: 0.9rem; opacity: 0.8; }
+  #error-banner {
+    display: none; background: #cf222e; color: white; padding: 0.6rem 1rem;
+    border-radius: 8px; margin-top: 1rem; font-size: 0.9rem;
+  }
+</style>
+
+<h1>IPO Digest — Scoring Weights</h1>
+<p class="sub">
+  Edit a weight and it saves automatically — the next <code>/digest</code> run
+  picks it up immediately, no restart needed. Weights don't need to add up to
+  any particular total; the score is a weighted average over whatever criteria
+  actually have data for a given IPO that day.
+</p>
+
+<div id="error-banner"></div>
+<table id="weights-table">
+  <thead>
+    <tr><th>Criterion</th><th>Weight</th><th></th><th>Status</th></tr>
+  </thead>
+  <tbody id="weights-body"></tbody>
+</table>
+<div id="total"></div>
+
+<script>
+  const body = document.getElementById("weights-body");
+  const totalEl = document.getElementById("total");
+  const errorBanner = document.getElementById("error-banner");
+
+  function showError(msg) {
+    errorBanner.textContent = msg;
+    errorBanner.style.display = "block";
+  }
+
+  function updateTotal(weights) {
+    const total = weights.reduce((sum, w) => sum + w.weight, 0);
+    const live = weights.filter((w) => w.has_scorer && w.weight > 0)
+      .reduce((sum, w) => sum + w.weight, 0);
+    totalEl.textContent =
+      `Sum of all weights: ${total.toFixed(2)} — of that, ${live.toFixed(2)} is currently ` +
+      `"live" (has an automated scorer and weight > 0) and actually affects today's score.`;
+  }
+
+  async function loadWeights() {
+    const res = await fetch("/weights");
+    if (!res.ok) { showError("Could not load weights: " + res.status); return; }
+    const weights = await res.json();
+    render(weights);
+    updateTotal(weights);
+  }
+
+  function render(weights) {
+    body.innerHTML = "";
+    for (const w of weights) {
+      const tr = document.createElement("tr");
+
+      const labelTd = document.createElement("td");
+      labelTd.textContent = w.label;
+      tr.appendChild(labelTd);
+
+      const inputTd = document.createElement("td");
+      const input = document.createElement("input");
+      input.type = "number";
+      input.step = "0.01";
+      input.min = "0";
+      input.value = w.weight;
+      inputTd.appendChild(input);
+      tr.appendChild(inputTd);
+
+      const sliderTd = document.createElement("td");
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "1";
+      slider.step = "0.01";
+      slider.value = Math.min(w.weight, 1);
+      sliderTd.appendChild(slider);
+      tr.appendChild(sliderTd);
+
+      const statusTd = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = "badge " + (w.has_scorer ? "live" : "pending");
+      badge.textContent = w.has_scorer ? "live" : "not automated yet";
+      const status = document.createElement("span");
+      status.className = "status";
+      statusTd.appendChild(badge);
+      statusTd.appendChild(document.createElement("br"));
+      statusTd.appendChild(status);
+      tr.appendChild(statusTd);
+
+      let saveTimer = null;
+      const save = async (value) => {
+        status.className = "status saving";
+        status.textContent = "saving…";
+        try {
+          const res = await fetch(`/weights/${encodeURIComponent(w.criterion)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ weight: value }),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          status.className = "status saved";
+          status.textContent = "saved";
+          w.weight = value;
+          updateTotal(weights);
+        } catch (err) {
+          status.className = "status error";
+          status.textContent = "failed";
+          showError(`Could not save ${w.label}: ${err.message}`);
+        }
+      };
+
+      const onInput = (value) => {
+        input.value = value;
+        slider.value = Math.min(value, 1);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => save(parseFloat(value)), 400);
+      };
+
+      input.addEventListener("input", () => onInput(input.value));
+      slider.addEventListener("input", () => onInput(slider.value));
+
+      body.appendChild(tr);
+    }
+  }
+
+  loadWeights();
+</script>
