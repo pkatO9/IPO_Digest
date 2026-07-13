@@ -4,6 +4,8 @@ fetch is faked (via fetch_report monkeypatching in the endpoint tests)."""
 import logging
 from datetime import date, timedelta
 
+from app.fetcher import merge_ipos
+
 import httpx
 import pytest
 from sqlalchemy import func, select
@@ -44,14 +46,42 @@ async def test_first_scrape_all_new(db_session, report_data):
     digest = await build_digest(db_session, ipos, FROZEN_TODAY)
 
     assert digest.date == FROZEN_TODAY
-    # On 2026-07-13 exactly one mainboard IPO is inside its window
-    assert [g.label for g in digest.groups] == ["Closing Today"]
+    # On 2026-07-13: one mainboard IPO in its window, two opening Jul 14
+    assert [g.label for g in digest.groups] == ["Closing Today", "Upcoming"]
     laser = digest_ipo(digest, "Laser Power & Infra")
     assert laser.trend is Trend.NEW
     assert laser.gmp == 28.0
     assert laser.subscription_times == 2.96
     # All scraped mainboard IPOs were persisted, not just active ones
     assert await snapshot_count(db_session, FROZEN_TODAY) == 10
+
+
+async def test_upcoming_group_window(db_session, report_data):
+    ipos = mainboard_ipos(report_data, FROZEN_TODAY)
+    digest = await build_digest(db_session, ipos, FROZEN_TODAY)
+
+    upcoming = next(g for g in digest.groups if g.label == "Upcoming")
+    # Both open 2026-07-14, sorted by open date then name
+    assert [i.name for i in upcoming.ipos] == ["Alpine Texworld", "SBI Funds Management"]
+    # GMP exists pre-open (grey market trades before the window opens)
+    assert next(i for i in upcoming.ipos if i.name == "SBI Funds Management").gmp == 91.0
+
+
+async def test_upcoming_window_boundary(db_session, report_data):
+    ipos = mainboard_ipos(report_data, FROZEN_TODAY)
+    template = ipos[0]
+    edge = template.model_copy(
+        update={"name": "Edge Of Window", "open_date": FROZEN_TODAY + timedelta(days=7),
+                "close_date": FROZEN_TODAY + timedelta(days=9)}
+    )
+    beyond = template.model_copy(
+        update={"name": "Beyond Window", "open_date": FROZEN_TODAY + timedelta(days=8),
+                "close_date": FROZEN_TODAY + timedelta(days=10)}
+    )
+    digest = await build_digest(db_session, [edge, beyond], FROZEN_TODAY)
+
+    upcoming = next(g for g in digest.groups if g.label == "Upcoming")
+    assert [i.name for i in upcoming.ipos] == ["Edge Of Window"]
 
 
 async def test_second_day_trends(db_session, report_data):
@@ -68,6 +98,7 @@ async def test_second_day_trends(db_session, report_data):
     digest = await build_digest(db_session, ipos, today)
 
     # Alpine and SBI opened Jul 14 and close Jul 16 -> Day 2 on the 15th
+    # (Jul 16 has an upcoming SME-only opening, so mainboard has no Upcoming group)
     assert [g.label for g in digest.groups] == ["Day 2"]
     assert digest_ipo(digest, "SBI Funds Management").trend is Trend.UP
     assert digest_ipo(digest, "Alpine Texworld").trend is Trend.DOWN
@@ -128,6 +159,23 @@ async def test_zero_active_ipos_is_valid_empty_digest(db_session, report_data):
     assert digest.groups == []
     # Snapshots still persisted for the day
     assert await snapshot_count(db_session, today) == 10
+
+
+def test_merge_ipos_dedupes_by_normalized_name(report_data):
+    ipos = mainboard_ipos(report_data, FROZEN_TODAY)
+    renamed = ipos[0].model_copy(update={"name": ipos[0].name.upper() + "  "})
+    fresh = ipos[1].model_copy(update={"name": "Brand New IPO"})
+    merged = merge_ipos(ipos, [renamed, fresh])
+    assert len(merged) == len(ipos) + 1
+    assert merged[-1].name == "Brand New IPO"
+
+
+def test_parse_report_allow_empty(report_data):
+    from app.parser import parse_report
+
+    assert parse_report({"msg": -1, "error": "x"}, today=FROZEN_TODAY, allow_empty=True) == []
+    empty = {**report_data, "reportTableData": []}
+    assert parse_report(empty, today=FROZEN_TODAY, allow_empty=True) == []
 
 
 @pytest.fixture

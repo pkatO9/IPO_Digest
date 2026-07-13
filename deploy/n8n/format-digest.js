@@ -1,0 +1,39 @@
+// Source of truth for the "Format digest" Code node in ipo-digest-workflow.json.
+// After editing, re-inject with: node inject-code-node.js
+const { date, groups } = $input.first().json;
+
+const labelEmoji = (label) => {
+  if (label === 'Closing Today') return '🔴';
+  if (label === 'Day 1') return '🟢';
+  if (label === 'Upcoming') return '⏳';
+  return '🟡'; // Day 2+
+};
+
+const trendArrow = { up: '↑', down: '↓', flat: '→', new: '🆕' };
+
+// Legacy-Markdown special characters in IPO names would break parsing
+const escapeMd = (s) => s.replace(/([_*`[])/g, '\\$1');
+
+const fmtOpen = (iso) =>
+  new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+const lines = [`📊 *IPO Digest — ${date}*`];
+
+for (const group of groups) {
+  lines.push('');
+  lines.push(`${labelEmoji(group.label)} *${group.label}*`);
+  for (const ipo of group.ipos) {
+    const parts = [];
+    if (group.label === 'Upcoming' && ipo.open_date) parts.push(`Opens ${fmtOpen(ipo.open_date)}`);
+    const gmp = ipo.gmp == null
+      ? 'GMP --'
+      : `GMP ₹${ipo.gmp} ${trendArrow[ipo.trend] ?? ''}`.trimEnd();
+    parts.push(gmp);
+    if (ipo.subscription_times != null) parts.push(`Sub ${ipo.subscription_times}x`);
+    if (ipo.price_band) parts.push(`Band ₹${ipo.price_band}`);
+    if (ipo.lot_size != null) parts.push(`Lot ${ipo.lot_size}`);
+    lines.push(`• *${escapeMd(ipo.name)}* — ${parts.join(' | ')}`);
+  }
+}
+
+return [{ json: { message: lines.join('\n') } }];

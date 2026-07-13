@@ -1,6 +1,6 @@
 [project]
 name = "ipo-scraper"
-version = "0.1.0"
+version = "0.2.0"
 description = "IPO Digest scraper API — serves Indian IPO calendar/GMP data to n8n"
 requires-python = ">=3.12"
 dependencies = [

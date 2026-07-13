@@ -181,14 +181,23 @@ def _parse_row(row: dict, today: date) -> IPO:
     )
 
 
-def parse_report(data: dict, today: date) -> list[IPO]:
-    """Parse the full data-read payload into IPO objects (SME included)."""
+def parse_report(data: dict, today: date, allow_empty: bool = False) -> list[IPO]:
+    """Parse the full data-read payload into IPO objects (SME included).
+
+    allow_empty is for reports that may legitimately have no data yet
+    (e.g. next month's): error responses and zero rows return [] instead
+    of raising. The current month's report should never use it.
+    """
     if not isinstance(data, dict) or data.get("msg") != 1:
+        if allow_empty:
+            return []
         raise ScraperParseError(
             f"unexpected API response (msg={data.get('msg') if isinstance(data, dict) else data!r})"
         )
     rows = data.get("reportTableData")
     if not isinstance(rows, list) or not rows:
+        if allow_empty:
+            return []
         raise ScraperParseError("report contains zero rows — site format may have changed")
 
     missing = EXPECTED_COLUMNS - rows[0].keys()

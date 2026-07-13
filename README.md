@@ -108,11 +108,14 @@ use a dedicated test database). Without either, those tests skip.
 
 ## Production (Azure VM)
 
-- Point your domain's DNS at the VM, open ports 80/443.
+See [DEPLOY.md](DEPLOY.md) for the full runbook: VM sizing/NSG, DNS, one-time
+provisioning (`deploy/scripts/provision.sh`), deploys (`deploy/scripts/deploy.sh`),
+smoke tests, and backups (`deploy/scripts/backup.sh`). Key points:
+
 - In `deploy/.env` set `N8N_DOMAIN=your.domain.tld` and
-  `WEBHOOK_URL=https://your.domain.tld/`.
+  `WEBHOOK_URL=https://your.domain.tld/`; Caddy handles Let's Encrypt
+  automatically once DNS points at the VM.
 - Do **not** copy the compose override file — the scraper stays internal.
-- `docker compose up -d`; Caddy fetches and renews certificates automatically.
 
 **Never change `N8N_ENCRYPTION_KEY` after first startup** — credentials saved
 in n8n become undecryptable.

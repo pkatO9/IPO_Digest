@@ -1,5 +1,13 @@
-# Auto-HTTPS for the n8n UI. For local dev set N8N_DOMAIN=localhost and Caddy
-# issues a certificate from its internal CA instead of Let's Encrypt.
+# Auto-HTTPS for the n8n UI.
+#
+# Production: set N8N_DOMAIN in deploy/.env to your real domain. Caddy then
+# obtains and renews a Let's Encrypt certificate automatically — no config
+# needed here. Prerequisites (see DEPLOY.md): a DNS A record pointing the
+# domain at the VM's public IP, and ports 80+443 reachable (Let's Encrypt
+# validates over HTTP before issuing).
+#
+# Local dev: N8N_DOMAIN=localhost makes Caddy sign with its internal CA
+# instead (browser shows a warning; that's expected only locally).
 {$N8N_DOMAIN} {
 	reverse_proxy n8n:5678
 }

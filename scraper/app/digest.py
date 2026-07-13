@@ -15,6 +15,9 @@ from app.trends import gmp_trend
 
 logger = logging.getLogger(__name__)
 
+# Upcoming IPOs are shown this many days ahead of their open date
+UPCOMING_WINDOW_DAYS = 7
+
 
 def _is_active(label: str) -> bool:
     # Active = inside the subscription window, judged purely by dates so it
@@ -23,10 +26,12 @@ def _is_active(label: str) -> bool:
 
 
 def _group_sort_key(label: str) -> tuple[int, int]:
-    # Day 1, Day 2, ..., Closing Today
+    # Day 1, Day 2, ..., Closing Today, Upcoming
     if label.startswith("Day "):
         return (0, int(label.removeprefix("Day ")))
-    return (1, 0)
+    if label == "Closing Today":
+        return (1, 0)
+    return (2, 0)
 
 
 async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> DigestResponse:
@@ -46,7 +51,12 @@ async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> D
                 ipo.open_date,
             )
         label = subscription_day_label(ipo.open_date, ipo.close_date, today)
-        if not _is_active(label):
+        upcoming_soon = (
+            label == "Upcoming"
+            and ipo.open_date is not None
+            and (ipo.open_date - today).days <= UPCOMING_WINDOW_DAYS
+        )
+        if not (_is_active(label) or upcoming_soon):
             continue
         groups.setdefault(label, []).append(
             DigestIPO(
@@ -64,10 +74,15 @@ async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> D
             )
         )
 
+    def ipo_sort_key(label: str):
+        if label == "Upcoming":  # soonest open first
+            return lambda i: (i.open_date, i.name)
+        return lambda i: i.name
+
     return DigestResponse(
         date=today,
         groups=[
-            DigestGroup(label=label, ipos=sorted(groups[label], key=lambda i: i.name))
+            DigestGroup(label=label, ipos=sorted(groups[label], key=ipo_sort_key(label)))
             for label in sorted(groups, key=_group_sort_key)
         ],
     )

@@ -11,7 +11,10 @@
       "name": "Every day 12:00 IST",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0],
+      "position": [
+        0,
+        0
+      ],
       "parameters": {
         "rule": {
           "interval": [
@@ -28,7 +31,10 @@
       "name": "Fetch digest",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [220, 0],
+      "position": [
+        220,
+        0
+      ],
       "onError": "continueErrorOutput",
       "parameters": {
         "url": "http://ipo-scraper:8000/digest",
@@ -42,7 +48,10 @@
       "name": "Any active IPOs?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [440, -40],
+      "position": [
+        440,
+        -40
+      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -72,9 +81,12 @@
       "name": "Format digest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [660, -120],
+      "position": [
+        660,
+        -120
+      ],
       "parameters": {
-        "jsCode": "const { date, groups } = $input.first().json;\n\nconst labelEmoji = (label) => {\n  if (label === 'Closing Today') return '\\u{1F534}';\n  if (label === 'Day 1') return '\\u{1F7E2}';\n  return '\\u{1F7E1}'; // Day 2+\n};\n\nconst trendArrow = { up: '\\u2191', down: '\\u2193', flat: '\\u2192', new: '\\u{1F195}' };\n\n// Legacy-Markdown special characters in IPO names would break parsing\nconst escapeMd = (s) => s.replace(/([_*`\\[])/g, '\\\\$1');\n\nconst lines = [`\\u{1F4CA} *IPO Digest \\u2014 ${date}*`];\n\nfor (const group of groups) {\n  lines.push('');\n  lines.push(`${labelEmoji(group.label)} *${group.label}*`);\n  for (const ipo of group.ipos) {\n    const gmp = ipo.gmp == null\n      ? 'GMP --'\n      : `GMP \\u20B9${ipo.gmp} ${trendArrow[ipo.trend] ?? ''}`.trimEnd();\n    const parts = [gmp];\n    if (ipo.subscription_times != null) parts.push(`Sub ${ipo.subscription_times}x`);\n    if (ipo.price_band) parts.push(`Band \\u20B9${ipo.price_band}`);\n    if (ipo.lot_size != null) parts.push(`Lot ${ipo.lot_size}`);\n    lines.push(`\\u2022 *${escapeMd(ipo.name)}* \\u2014 ${parts.join(' | ')}`);\n  }\n}\n\nreturn [{ json: { message: lines.join('\\n') } }];"
+        "jsCode": "const { date, groups } = $input.first().json;\n\nconst labelEmoji = (label) => {\n  if (label === 'Closing Today') return '🔴';\n  if (label === 'Day 1') return '🟢';\n  if (label === 'Upcoming') return '⏳';\n  return '🟡'; // Day 2+\n};\n\nconst trendArrow = { up: '↑', down: '↓', flat: '→', new: '🆕' };\n\n// Legacy-Markdown special characters in IPO names would break parsing\nconst escapeMd = (s) => s.replace(/([_*`[])/g, '\\\\$1');\n\nconst fmtOpen = (iso) =>\n  new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });\n\nconst lines = [`📊 *IPO Digest — ${date}*`];\n\nfor (const group of groups) {\n  lines.push('');\n  lines.push(`${labelEmoji(group.label)} *${group.label}*`);\n  for (const ipo of group.ipos) {\n    const parts = [];\n    if (group.label === 'Upcoming' && ipo.open_date) parts.push(`Opens ${fmtOpen(ipo.open_date)}`);\n    const gmp = ipo.gmp == null\n      ? 'GMP --'\n      : `GMP ₹${ipo.gmp} ${trendArrow[ipo.trend] ?? ''}`.trimEnd();\n    parts.push(gmp);\n    if (ipo.subscription_times != null) parts.push(`Sub ${ipo.subscription_times}x`);\n    if (ipo.price_band) parts.push(`Band ₹${ipo.price_band}`);\n    if (ipo.lot_size != null) parts.push(`Lot ${ipo.lot_size}`);\n    lines.push(`• *${escapeMd(ipo.name)}* — ${parts.join(' | ')}`);\n  }\n}\n\nreturn [{ json: { message: lines.join('\\n') } }];"
       }
     },
     {
@@ -82,7 +94,10 @@
       "name": "Send digest to group",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [880, -120],
+      "position": [
+        880,
+        -120
+      ],
       "parameters": {
         "operation": "sendMessage",
         "chatId": "REPLACE_WITH_GROUP_CHAT_ID",
@@ -98,7 +113,10 @@
       "name": "Send 'no IPOs' note",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [660, 60],
+      "position": [
+        660,
+        60
+      ],
       "parameters": {
         "operation": "sendMessage",
         "chatId": "REPLACE_WITH_GROUP_CHAT_ID",
@@ -113,7 +131,10 @@
       "name": "Alert me on failure",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [440, 160],
+      "position": [
+        440,
+        160
+      ],
       "parameters": {
         "operation": "sendMessage",
         "chatId": "REPLACE_WITH_YOUR_PERSONAL_CHAT_ID",

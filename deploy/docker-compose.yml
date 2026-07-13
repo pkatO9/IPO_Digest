@@ -46,17 +46,19 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz > /dev/null || exit 1"]
+      # 127.0.0.1, not localhost: Alpine resolves localhost to ::1 first and n8n binds IPv4 only
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz > /dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      # First boot runs several minutes of DB migrations on small VMs
+      start_period: 300s
     networks:
       - ipodigest
 
   ipo-scraper:
     build: ../scraper
-    image: ipo-scraper:0.1.0
+    image: ipo-scraper:0.2.0
     restart: unless-stopped
     environment:
       SCRAPER_LOG_LEVEL: ${SCRAPER_LOG_LEVEL:-INFO}
@@ -89,7 +91,7 @@ services:
       n8n:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:2019/config/ > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2019/config/ > /dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
