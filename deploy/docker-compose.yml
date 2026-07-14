@@ -58,7 +58,7 @@ services:
 
   ipo-scraper:
     build: ../scraper
-    image: ipo-scraper:0.2.0
+    image: ipo-scraper:0.3.0
     restart: unless-stopped
     environment:
       SCRAPER_LOG_LEVEL: ${SCRAPER_LOG_LEVEL:-INFO}

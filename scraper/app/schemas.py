@@ -10,7 +10,9 @@ class DigestIPO(BaseModel):
     name: str
     status: IPOStatus
     gmp: float | None
+    gmp_percent: float | None
     trend: Trend
+    detail_url: str | None
     subscription_times: float | None
     price_band: str | None
     lot_size: int | None

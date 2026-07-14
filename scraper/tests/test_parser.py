@@ -22,7 +22,9 @@ def test_upcoming_sme_row_fields(report_data):
     assert ipo.is_sme is True
     assert ipo.status is IPOStatus.UPCOMING
     assert ipo.gmp is None  # site shows "--", must not become 0
+    assert ipo.gmp_percent is None  # no GMP -> no percent, even though feed says "0.00"
     assert ipo.subscription_times is None  # site shows "-"
+    assert ipo.detail_url == "https://www.investorgain.com/gmp/sotefin-bharat-ipo/2088/"
     assert ipo.price_band == "187"
     assert ipo.lot_size == 600
     assert ipo.issue_size == "₹89.76 Cr"
@@ -37,6 +39,7 @@ def test_mainboard_closing_today_row_fields(report_data):
     assert ipo.is_sme is False
     assert ipo.status is IPOStatus.CLOSING_TODAY
     assert ipo.gmp == 28.0
+    assert ipo.gmp_percent == 13.08
     assert ipo.subscription_times == 2.96
     assert ipo.open_date == date(2026, 7, 9)
     assert ipo.close_date == date(2026, 7, 13)

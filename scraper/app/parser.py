@@ -143,6 +143,35 @@ def _parse_date(row: dict, display_key: str, iso_key: str, today: date) -> date 
     return parse_display_date(display.split()[0], today)
 
 
+def _parse_gmp_percent(row: dict, gmp: float | None, price_band: str | None) -> float | None:
+    """Estimated listing gain: GMP as % of cap price.
+
+    The feed provides it pre-computed (~gmp_percent_calc); fall back to
+    gmp/price when absent. None whenever GMP itself is unknown.
+    """
+    if gmp is None:
+        return None
+    raw = _clean(row.get("~gmp_percent_calc"))
+    if raw is not None:
+        try:
+            return float(raw.replace(",", ""))
+        except ValueError:
+            pass
+    try:
+        return round(gmp / float(price_band) * 100, 2) if price_band else None
+    except ValueError:
+        return None
+
+
+def _detail_url(row: dict) -> str | None:
+    path = _clean(row.get("~urlrewrite_folder_name"))
+    if not path:
+        return None
+    if path.startswith("http"):
+        return path
+    return "https://www.investorgain.com" + (path if path.startswith("/") else "/" + path)
+
+
 def _parse_lot_size(row: dict) -> int | None:
     raw = _clean(row.get("Lot"))
     if raw is None:
@@ -164,12 +193,16 @@ def _parse_row(row: dict, today: date) -> IPO:
     open_date = _parse_date(row, "Open", "~Srt_Open", today)
     close_date = _parse_date(row, "Close", "~Srt_Close", today)
     status = badge_status or status_from_dates(open_date, close_date, today)
+    price_band = _price_band(row)
+    gmp = _parse_gmp(row)
     return IPO(
         name=name,
         is_sme=is_sme,
         status=status,
-        price_band=_price_band(row),
-        gmp=_parse_gmp(row),
+        price_band=price_band,
+        gmp=gmp,
+        gmp_percent=_parse_gmp_percent(row, gmp, price_band),
+        detail_url=_detail_url(row),
         subscription_times=_parse_subscription(row),
         lot_size=_parse_lot_size(row),
         open_date=open_date,

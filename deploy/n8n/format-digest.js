@@ -23,16 +23,21 @@ for (const group of groups) {
   lines.push('');
   lines.push(`${labelEmoji(group.label)} *${group.label}*`);
   for (const ipo of group.ipos) {
+    const name = ipo.detail_url
+      ? `[${escapeMd(ipo.name)}](${ipo.detail_url})`
+      : `*${escapeMd(ipo.name)}*`;
     const parts = [];
     if (group.label === 'Upcoming' && ipo.open_date) parts.push(`Opens ${fmtOpen(ipo.open_date)}`);
-    const gmp = ipo.gmp == null
-      ? 'GMP --'
-      : `GMP ₹${ipo.gmp} ${trendArrow[ipo.trend] ?? ''}`.trimEnd();
-    parts.push(gmp);
+    if (ipo.gmp == null) {
+      parts.push('GMP --');
+    } else {
+      const pct = ipo.gmp_percent != null ? ` (${ipo.gmp_percent.toFixed(1)}%)` : '';
+      parts.push(`GMP ₹${ipo.gmp}${pct} ${trendArrow[ipo.trend] ?? ''}`.trimEnd());
+    }
     if (ipo.subscription_times != null) parts.push(`Sub ${ipo.subscription_times}x`);
     if (ipo.price_band) parts.push(`Band ₹${ipo.price_band}`);
     if (ipo.lot_size != null) parts.push(`Lot ${ipo.lot_size}`);
-    lines.push(`• *${escapeMd(ipo.name)}* — ${parts.join(' | ')}`);
+    lines.push(`• ${name} — ${parts.join(' | ')}`);
   }
 }
 
