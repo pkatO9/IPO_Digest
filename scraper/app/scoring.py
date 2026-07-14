@@ -45,11 +45,45 @@ def score_gmp(ipo: IPO) -> float | None:
     return max(0.0, min(100.0, (ipo.gmp_percent / 50.0) * 100.0))
 
 
+def score_qib_subscription(ipo: IPO) -> float | None:
+    """0-100 from the QIB (institutional) subscription multiple — same
+    linear-to-a-cap shape as score_gmp, since institutional demand is the
+    sheet's own "extensive due diligence" proxy (see PLAN.md §2, row 6).
+    50x+ -> full marks is an arbitrary starting cap, same caveat as GMP's.
+    """
+    if ipo.qib_subscription is None:
+        return None
+    return max(0.0, min(100.0, (ipo.qib_subscription / 50.0) * 100.0))
+
+
+def score_size_type(ipo: IPO) -> float | None:
+    """Coarse 0/50/100 from whether the issue is fresh capital, a pure
+    sell-down (offer-for-sale), or a mix — fresh issue means the money goes
+    into the company, OFS means existing holders are cashing out, which the
+    sheet's Promoter & Governance row flags as worth scrutiny on its own.
+
+    This is deliberately coarse (no exact split %) because NSE's Issue Size
+    field is free text with no reliable numeric structure across IPOs — see
+    app/nse.py's docstring. Treat this as a rough signal, not a precise one.
+    """
+    if ipo.has_fresh_issue is None and ipo.has_offer_for_sale is None:
+        return None
+    if ipo.has_fresh_issue and ipo.has_offer_for_sale:
+        return 50.0
+    if ipo.has_fresh_issue:
+        return 100.0
+    if ipo.has_offer_for_sale:
+        return 0.0
+    return None
+
+
 # criterion -> fn(IPO) -> score 0-100, or None if this specific IPO lacks
 # the data that criterion needs. Add an entry here + has_scorer=True on the
 # matching scoring_weights row (via a migration) as new sources get wired up.
 SCORERS: dict[str, callable] = {
     "gmp": score_gmp,
+    "qib_subscription": score_qib_subscription,
+    "size_type": score_size_type,
 }
 
 

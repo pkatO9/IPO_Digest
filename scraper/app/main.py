@@ -12,6 +12,7 @@ from app.db import get_session
 from app.digest import build_digest
 from app.fetcher import scrape_ipos, today_ist
 from app.logging_config import setup_logging
+from app.nse import NSEFetchError, fetch_current_ipos
 from app.parser import ScraperParseError
 from app.repository import list_weights, update_weight
 from app.schemas import DigestResponse, WeightOut, WeightUpdate
@@ -50,7 +51,17 @@ async def digest(session: AsyncSession = Depends(get_session)) -> DigestResponse
             status_code=502,
             detail={"error": "upstream_fetch_error", "message": str(exc)},
         ) from exc
-    return await build_digest(session, ipos, today)
+
+    # NSE enrichment is best-effort — GMP (investorgain) is the load-bearing
+    # source; if NSE is down or blocks us, degrade to no NSE data rather
+    # than fail the whole digest.
+    try:
+        nse_ipos = await fetch_current_ipos()
+    except (httpx.HTTPError, NSEFetchError) as exc:
+        logger.warning("NSE ipo-current-issue fetch failed, continuing without NSE data: %s", exc)
+        nse_ipos = None
+
+    return await build_digest(session, ipos, today, nse_ipos)
 
 
 @app.get("/weights")
@@ -78,3 +89,14 @@ def weights_ui() -> str:
     """A deliberately dependency-free page (no build step, no npm) — talks
     to the /weights JSON API above with plain fetch()."""
     return _WEIGHTS_UI_HTML
+
+
+_DASHBOARD_HTML = (Path(__file__).parent / "dashboard.html").read_text()
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard() -> str:
+    """Everything /digest returns, laid out for a human to scan at a glance
+    instead of opening investorgain/NSE/the RHP separately — see CRITERIA_SPEC.md
+    in the repo root for which fields are still manual/not automated."""
+    return _DASHBOARD_HTML

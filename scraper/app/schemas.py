@@ -24,6 +24,19 @@ class DigestIPO(BaseModel):
     open_date: date | None
     close_date: date | None
     listing_date: date | None
+    # NSE-sourced (app.nse) — None when no NSE listing matched this IPO
+    qib_subscription: float | None
+    nii_subscription: float | None
+    retail_subscription: float | None
+    has_fresh_issue: bool | None
+    has_offer_for_sale: bool | None
+    lead_managers: str | None
+    registrar: str | None
+    rhp_url: str | None
+    # every NSE issueInfo field, cleaned but unparsed, for the dashboard's
+    # "raw NSE data" panel — see app/nse.py's docstring on why some fields
+    # (financial figures buried in free text) aren't parsed into their own field
+    nse_raw_fields: dict[str, str] | None
     # None when no scoring criterion had both a scorer and data for this IPO
     score: float | None
     verdict: Verdict

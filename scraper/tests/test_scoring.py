@@ -1,6 +1,14 @@
 from app.db_models import ScoringWeight
 from app.models import IPO, IPOStatus
-from app.scoring import Verdict, allotment_odds, pending_criteria, score_gmp, score_ipo
+from app.scoring import (
+    Verdict,
+    allotment_odds,
+    pending_criteria,
+    score_gmp,
+    score_ipo,
+    score_qib_subscription,
+    score_size_type,
+)
 
 
 def weight(criterion: str, label: str, w: float, has_scorer: bool) -> ScoringWeight:
@@ -38,6 +46,40 @@ class TestScoreGmp:
 
     def test_above_fifty_capped_at_100(self):
         assert score_gmp(ipo(gmp_percent=119.34)) == 100.0
+
+
+class TestScoreQibSubscription:
+    def test_none_when_no_data(self):
+        assert score_qib_subscription(ipo(qib_subscription=None)) is None
+
+    def test_fifty_times_is_full_score(self):
+        assert score_qib_subscription(ipo(qib_subscription=50.0)) == 100.0
+
+    def test_linear_between(self):
+        assert score_qib_subscription(ipo(qib_subscription=25.0)) == 50.0
+
+    def test_above_fifty_capped_at_100(self):
+        assert score_qib_subscription(ipo(qib_subscription=53.6)) == 100.0
+
+    def test_zero_subscription_is_zero_score(self):
+        assert score_qib_subscription(ipo(qib_subscription=0.0)) == 0.0
+
+
+class TestScoreSizeType:
+    def test_none_when_no_data(self):
+        assert score_size_type(ipo(has_fresh_issue=None, has_offer_for_sale=None)) is None
+
+    def test_pure_fresh_issue_is_full_score(self):
+        assert score_size_type(ipo(has_fresh_issue=True, has_offer_for_sale=False)) == 100.0
+
+    def test_pure_ofs_is_zero_score(self):
+        assert score_size_type(ipo(has_fresh_issue=False, has_offer_for_sale=True)) == 0.0
+
+    def test_mixed_is_midpoint(self):
+        assert score_size_type(ipo(has_fresh_issue=True, has_offer_for_sale=True)) == 50.0
+
+    def test_neither_flag_set_is_none(self):
+        assert score_size_type(ipo(has_fresh_issue=False, has_offer_for_sale=False)) is None
 
 
 class TestAllotmentOdds:

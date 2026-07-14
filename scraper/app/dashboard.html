@@ -1,0 +1,257 @@
+<title>IPO Digest — Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --surface-1:      #fcfcfb;
+    --page-plane:     #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --gridline:       #e1e0d9;
+    --border:         rgba(11,11,11,0.10);
+    --good:           #0ca30c;
+    --warning:        #fab219;
+    --serious:        #ec835a;
+    --critical:       #d03b3b;
+    --series-blue:    #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-1:      #1a1a19;
+      --page-plane:     #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --gridline:       #2c2c2a;
+      --border:         rgba(255,255,255,0.10);
+      --good:           #0ca30c;
+      --warning:        #fab219;
+      --serious:        #ec835a;
+      --critical:       #d03b3b;
+      --series-blue:    #3987e5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page-plane);
+    color: var(--text-primary);
+    margin: 0;
+    padding: 1.5rem;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.25rem; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  header nav a { color: var(--series-blue); text-decoration: none; font-size: 0.9rem; }
+  header nav a:hover { text-decoration: underline; }
+  .subtitle { color: var(--text-secondary); font-size: 0.9rem; margin: 0.25rem 0 1.25rem; }
+
+  .pending-banner {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warning);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1.5rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+  .pending-banner strong { color: var(--text-primary); }
+
+  .group-title {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+    margin: 1.75rem 0 0.6rem;
+  }
+
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+    margin-bottom: 0.9rem;
+  }
+  .card-top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+  .ipo-name { font-size: 1.05rem; font-weight: 600; }
+  .badges { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+
+  .verdict {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px;
+    border: 1px solid transparent;
+  }
+  .verdict.strong_apply { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
+  .verdict.apply        { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
+  .verdict.watch        { color: var(--warning); border-color: var(--warning); background: color-mix(in srgb, var(--warning) 15%, transparent); }
+  .verdict.avoid         { color: var(--critical); border-color: var(--critical); background: color-mix(in srgb, var(--critical) 12%, transparent); }
+  .verdict.unscored     { color: var(--text-muted); border-color: var(--border); }
+
+  .score-hero { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .score-hero .of100 { font-size: 0.95rem; font-weight: 400; color: var(--text-muted); }
+  .coverage-note { font-size: 0.75rem; color: var(--text-muted); }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 0.6rem;
+    margin-top: 0.9rem;
+  }
+  .stat-tile { }
+  .stat-label { font-size: 0.7rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.02em; }
+  .stat-value { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 0.1rem; }
+  .stat-value.na { color: var(--text-muted); font-weight: 400; }
+  .trend-up { color: var(--good); }
+  .trend-down { color: var(--critical); }
+  .trend-flat { color: var(--text-muted); }
+
+  .flags { display: flex; gap: 0.4rem; margin-top: 0.7rem; flex-wrap: wrap; }
+  .flag { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 6px; border: 1px solid var(--gridline); color: var(--text-secondary); }
+
+  .meta-row { margin-top: 0.7rem; font-size: 0.8rem; color: var(--text-secondary); display: flex; gap: 1.2rem; flex-wrap: wrap; }
+  .meta-row a { color: var(--series-blue); text-decoration: none; }
+  .meta-row a:hover { text-decoration: underline; }
+
+  details { margin-top: 0.7rem; }
+  summary { cursor: pointer; font-size: 0.8rem; color: var(--text-secondary); }
+  summary:hover { color: var(--text-primary); }
+  .raw-fields { margin-top: 0.5rem; font-size: 0.8rem; }
+  .raw-fields div { display: flex; gap: 0.6rem; padding: 0.25rem 0; border-bottom: 1px solid var(--gridline); }
+  .raw-fields .k { color: var(--text-muted); min-width: 220px; flex-shrink: 0; }
+  .raw-fields .v { color: var(--text-secondary); word-break: break-word; }
+
+  .empty-state { text-align: center; color: var(--text-muted); padding: 3rem 1rem; font-size: 0.9rem; }
+  #error-banner {
+    display: none; background: var(--critical); color: white; padding: 0.6rem 1rem;
+    border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem;
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>📊 IPO Digest</h1>
+    <nav><a href="/weights/ui">Adjust scoring weights →</a></nav>
+  </header>
+  <p class="subtitle" id="date-line">Loading…</p>
+  <div id="error-banner"></div>
+  <div id="pending-banner-slot"></div>
+  <div id="groups"></div>
+</div>
+
+<script>
+  const VERDICT_LABEL = {
+    strong_apply: "🚀 Strong Apply",
+    apply: "✅ Apply",
+    watch: "👀 Watch",
+    avoid: "⛔ Avoid",
+    unscored: "❓ Not enough data",
+  };
+  const TREND_ARROW = { up: ["↑", "trend-up"], down: ["↓", "trend-down"], flat: ["→", "trend-flat"], new: ["🆕", "trend-flat"] };
+
+  function statTile(label, value, opts) {
+    opts = opts || {};
+    const cls = value == null ? "stat-value na" : "stat-value";
+    const shown = value == null ? "—" : value;
+    return `<div class="stat-tile"><div class="stat-label">${label}</div><div class="${cls}">${shown}${opts.suffix ?? ""}</div></div>`;
+  }
+
+  function pct(v) { return v == null ? null : `${v}%`; }
+  function times(v) { return v == null ? null : `${v}x`; }
+  function rupees(v) { return v == null ? null : `₹${v}`; }
+
+  function renderCard(ipo) {
+    const [arrow, arrowClass] = TREND_ARROW[ipo.trend] ?? ["", ""];
+    const gmpValue = ipo.gmp == null ? null : `₹${ipo.gmp} <span class="${arrowClass}">${arrow}</span>` + (ipo.gmp_percent != null ? ` (${ipo.gmp_percent}%)` : "");
+
+    const stats = [
+      statTile("GMP", gmpValue),
+      statTile("Score", ipo.score != null ? ipo.score : null, { suffix: ipo.score != null ? " /100" : "" }),
+      statTile("Subscription (agg.)", times(ipo.subscription_times)),
+      statTile("Allotment odds", ipo.allotment_odds != null ? Math.round(ipo.allotment_odds * 100) : null, { suffix: ipo.allotment_odds != null ? "%" : "" }),
+      statTile("QIB sub.", times(ipo.qib_subscription)),
+      statTile("NII sub.", times(ipo.nii_subscription)),
+      statTile("Retail sub.", times(ipo.retail_subscription)),
+      statTile("Lot size", ipo.lot_size),
+      statTile("Price band", ipo.price_band ? `₹${ipo.price_band}` : null),
+      statTile("Issue size", ipo.issue_size),
+    ].join("");
+
+    const flags = [];
+    if (ipo.has_fresh_issue) flags.push('<span class="flag">Fresh Issue</span>');
+    if (ipo.has_offer_for_sale) flags.push('<span class="flag">Offer for Sale</span>');
+    if (ipo.status) flags.push(`<span class="flag">${ipo.status.replace("_", " ")}</span>`);
+
+    const meta = [];
+    if (ipo.lead_managers) meta.push(`<span><strong>Lead managers:</strong> ${ipo.lead_managers}</span>`);
+    if (ipo.registrar) meta.push(`<span><strong>Registrar:</strong> ${ipo.registrar}</span>`);
+    if (ipo.rhp_url) meta.push(`<a href="${ipo.rhp_url}" target="_blank" rel="noopener">Open RHP (NSE) ↗</a>`);
+
+    const skipped = ipo.skipped_no_data && ipo.skipped_no_data.length
+      ? `<div class="coverage-note">No data yet for: ${ipo.skipped_no_data.join(", ")}</div>`
+      : "";
+
+    let rawFieldsHtml = "";
+    if (ipo.nse_raw_fields && Object.keys(ipo.nse_raw_fields).length) {
+      const rows = Object.entries(ipo.nse_raw_fields)
+        .map(([k, v]) => `<div><span class="k">${k}</span><span class="v">${v}</span></div>`)
+        .join("");
+      rawFieldsHtml = `<details><summary>All official NSE fields (${Object.keys(ipo.nse_raw_fields).length})</summary><div class="raw-fields">${rows}</div></details>`;
+    }
+
+    return `
+      <div class="card">
+        <div class="card-top">
+          <span class="ipo-name">${ipo.name}</span>
+          <span class="badges">
+            <span class="verdict ${ipo.verdict}">${VERDICT_LABEL[ipo.verdict] ?? ipo.verdict}</span>
+          </span>
+        </div>
+        <div class="score-hero">${ipo.score != null ? ipo.score : "—"}<span class="of100">${ipo.score != null ? " / 100" : ""}</span></div>
+        ${ipo.score != null ? `<div class="coverage-note">Based on ${Math.round(ipo.weight_coverage * 100)}% of live-scored weight</div>` : ""}
+        ${skipped}
+        <div class="stat-grid">${stats}</div>
+        <div class="flags">${flags.join("")}</div>
+        <div class="meta-row">${meta.join("")}</div>
+        ${rawFieldsHtml}
+      </div>`;
+  }
+
+  function renderGroup(group) {
+    const cards = group.ipos.map(renderCard).join("");
+    return `<div class="group-title">${group.label}</div>${cards}`;
+  }
+
+  async function load() {
+    try {
+      const res = await fetch("/digest");
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        document.getElementById("error-banner").style.display = "block";
+        document.getElementById("error-banner").textContent =
+          `Couldn't load today's digest (${res.status}): ${body.detail?.message ?? "see server logs"}`;
+        document.getElementById("date-line").textContent = "";
+        return;
+      }
+      const data = await res.json();
+      document.getElementById("date-line").textContent = `As of ${data.date}`;
+
+      if (data.pending_criteria && data.pending_criteria.length) {
+        document.getElementById("pending-banner-slot").innerHTML =
+          `<div class="pending-banner"><strong>Not yet automated</strong> (configured with a weight, no live score yet): ${data.pending_criteria.join(", ")}. Adjust or track these from the weights page.</div>`;
+      }
+
+      const groupsEl = document.getElementById("groups");
+      if (!data.groups.length) {
+        groupsEl.innerHTML = '<div class="empty-state">No active or upcoming IPOs right now.</div>';
+        return;
+      }
+      groupsEl.innerHTML = data.groups.map(renderGroup).join("");
+    } catch (err) {
+      document.getElementById("error-banner").style.display = "block";
+      document.getElementById("error-banner").textContent = "Couldn't reach the server: " + err.message;
+    }
+  }
+
+  load();
+</script>

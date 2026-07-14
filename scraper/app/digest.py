@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.classification import subscription_day_label
 from app.models import IPO
+from app.nse import fetch_ipo_detail_for
 from app.repository import list_weights, normalize_name, snapshots_by_name, upsert_snapshots
 from app.schemas import DigestGroup, DigestIPO, DigestResponse
 from app.scoring import allotment_odds, pending_criteria, score_ipo
@@ -35,7 +36,35 @@ def _group_sort_key(label: str) -> tuple[int, int]:
     return (2, 0)
 
 
-async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> DigestResponse:
+async def _enrich_from_nse(ipo: IPO, nse_ipos: list[dict] | None) -> IPO:
+    """Best-effort: attach NSE's official data (RHP link, lead managers,
+    registrar, category-wise subscription, fresh/OFS) to an IPO. Returns
+    the IPO unchanged if nse_ipos wasn't supplied, no NSE listing matched,
+    or the fetch failed — same "missing, not fabricated" rule as everything
+    else (see app/nse.py's fetch_ipo_detail_for)."""
+    if nse_ipos is None:
+        return ipo
+    detail = await fetch_ipo_detail_for(ipo.name, nse_ipos)
+    if detail is None:
+        return ipo
+    return ipo.model_copy(
+        update={
+            "qib_subscription": detail.qib_subscription,
+            "nii_subscription": detail.nii_subscription,
+            "retail_subscription": detail.retail_subscription,
+            "has_fresh_issue": detail.has_fresh_issue,
+            "has_offer_for_sale": detail.has_offer_for_sale,
+            "lead_managers": detail.lead_managers,
+            "registrar": detail.registrar,
+            "rhp_url": detail.rhp_url,
+            "nse_raw_fields": detail.raw_fields,
+        }
+    )
+
+
+async def build_digest(
+    session: AsyncSession, ipos: list[IPO], today: date, nse_ipos: list[dict] | None = None
+) -> DigestResponse:
     await upsert_snapshots(session, ipos, today)
     prior = await snapshots_by_name(session, today - timedelta(days=1))
     weights = await list_weights(session)
@@ -60,6 +89,9 @@ async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> D
         )
         if not (_is_active(label) or upcoming_soon):
             continue
+        # Only enrich IPOs we're actually about to show — no point spending
+        # NSE API calls on ones the digest filters out anyway.
+        ipo = await _enrich_from_nse(ipo, nse_ipos)
         result = score_ipo(ipo, weights)
         groups.setdefault(label, []).append(
             DigestIPO(
@@ -77,6 +109,15 @@ async def build_digest(session: AsyncSession, ipos: list[IPO], today: date) -> D
                 open_date=ipo.open_date,
                 close_date=ipo.close_date,
                 listing_date=ipo.listing_date,
+                qib_subscription=ipo.qib_subscription,
+                nii_subscription=ipo.nii_subscription,
+                retail_subscription=ipo.retail_subscription,
+                has_fresh_issue=ipo.has_fresh_issue,
+                has_offer_for_sale=ipo.has_offer_for_sale,
+                lead_managers=ipo.lead_managers,
+                registrar=ipo.registrar,
+                rhp_url=ipo.rhp_url,
+                nse_raw_fields=ipo.nse_raw_fields,
                 score=result.score,
                 verdict=result.verdict,
                 weight_coverage=result.weight_coverage,
