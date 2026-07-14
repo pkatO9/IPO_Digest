@@ -1,7 +1,9 @@
 import logging
+from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import __version__
@@ -11,7 +13,8 @@ from app.digest import build_digest
 from app.fetcher import scrape_ipos, today_ist
 from app.logging_config import setup_logging
 from app.parser import ScraperParseError
-from app.schemas import DigestResponse
+from app.repository import list_weights, update_weight
+from app.schemas import DigestResponse, WeightOut, WeightUpdate
 
 settings = get_settings()
 setup_logging(settings.log_level)
@@ -48,3 +51,30 @@ async def digest(session: AsyncSession = Depends(get_session)) -> DigestResponse
             detail={"error": "upstream_fetch_error", "message": str(exc)},
         ) from exc
     return await build_digest(session, ipos, today)
+
+
+@app.get("/weights")
+async def get_weights(session: AsyncSession = Depends(get_session)) -> list[WeightOut]:
+    return [WeightOut.model_validate(w) for w in await list_weights(session)]
+
+
+@app.put("/weights/{criterion}")
+async def put_weight(
+    criterion: str, body: WeightUpdate, session: AsyncSession = Depends(get_session)
+) -> WeightOut:
+    """Update one criterion's weight. Takes effect on the very next /digest
+    call — weights are read fresh from the DB each time, nothing to restart."""
+    row = await update_weight(session, criterion, body.weight)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"unknown criterion: {criterion!r}")
+    return WeightOut.model_validate(row)
+
+
+_WEIGHTS_UI_HTML = (Path(__file__).parent / "weights_ui.html").read_text()
+
+
+@app.get("/weights/ui", response_class=HTMLResponse)
+def weights_ui() -> str:
+    """A deliberately dependency-free page (no build step, no npm) — talks
+    to the /weights JSON API above with plain fetch()."""
+    return _WEIGHTS_UI_HTML

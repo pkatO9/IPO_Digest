@@ -1,6 +1,6 @@
 // Source of truth for the "Format digest" Code node in ipo-digest-workflow.json.
 // After editing, re-inject with: node inject-code-node.js
-const { date, groups } = $input.first().json;
+const { date, groups, pending_criteria } = $input.first().json;
 
 const labelEmoji = (label) => {
   if (label === 'Closing Today') return '🔴';
@@ -10,6 +10,14 @@ const labelEmoji = (label) => {
 };
 
 const trendArrow = { up: '↑', down: '↓', flat: '→', new: '🆕' };
+
+const verdictEmoji = {
+  strong_apply: '🚀 Strong Apply',
+  apply: '✅ Apply',
+  watch: '👀 Watch',
+  avoid: '⛔ Avoid',
+  unscored: '❓ Not enough data',
+};
 
 // Legacy-Markdown special characters in IPO names would break parsing
 const escapeMd = (s) => s.replace(/([_*`[])/g, '\\$1');
@@ -35,10 +43,21 @@ for (const group of groups) {
       parts.push(`GMP ₹${ipo.gmp}${pct} ${trendArrow[ipo.trend] ?? ''}`.trimEnd());
     }
     if (ipo.subscription_times != null) parts.push(`Sub ${ipo.subscription_times}x`);
+    if (ipo.allotment_odds != null) parts.push(`Allotment odds ~${Math.round(ipo.allotment_odds * 100)}%`);
     if (ipo.price_band) parts.push(`Band ₹${ipo.price_band}`);
     if (ipo.lot_size != null) parts.push(`Lot ${ipo.lot_size}`);
     lines.push(`• ${name} — ${parts.join(' | ')}`);
+    // Score line is separate: it's a verdict on the IPO, not a data point among others.
+    const verdict = verdictEmoji[ipo.verdict] ?? ipo.verdict;
+    const scoreText = ipo.score != null ? `${ipo.score}/100` : '--';
+    const coverage = ipo.score != null ? ` (${Math.round(ipo.weight_coverage * 100)}% of live criteria)` : '';
+    lines.push(`   ${verdict} — score ${scoreText}${coverage}`);
   }
+}
+
+if (pending_criteria && pending_criteria.length > 0) {
+  lines.push('');
+  lines.push(`_Not yet scored: ${pending_criteria.join(', ')}_`);
 }
 
 return [{ json: { message: lines.join('\n') } }];

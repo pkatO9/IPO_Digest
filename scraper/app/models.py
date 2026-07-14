@@ -19,7 +19,9 @@ class IPO(BaseModel):
     # Grey market premium in rupees. None when the site reports "--"
     # (no grey-market activity) — deliberately distinct from a real 0.
     gmp: float | None = None
-    # GMP as % of cap price (estimated listing gain); None whenever gmp is None
+    # GMP as % of cap price (estimated listing gain) — comparable across
+    # price bands, unlike the rupee value; used for scoring.
+    # None whenever gmp is None.
     gmp_percent: float | None = None
     # IPO detail page on investorgain (GMP history, RHP link, subscription)
     detail_url: str | None = None

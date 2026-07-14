@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db_models import IPOSnapshot
+from app.db_models import IPOSnapshot, ScoringWeight
 from app.models import IPO
 
 
@@ -23,6 +23,7 @@ async def upsert_snapshots(session: AsyncSession, ipos: list[IPO], snapshot_date
             "display_name": ipo.name,
             "status": ipo.status.value,
             "gmp": ipo.gmp,
+            "gmp_percent": ipo.gmp_percent,
             "subscription_times": ipo.subscription_times,
             "price_band": ipo.price_band,
             "lot_size": ipo.lot_size,
@@ -54,3 +55,21 @@ async def snapshots_by_name(session: AsyncSession, snapshot_date: date) -> dict[
         select(IPOSnapshot).where(IPOSnapshot.snapshot_date == snapshot_date)
     )
     return {row.ipo_name: row for row in result.scalars()}
+
+
+async def list_weights(session: AsyncSession) -> list[ScoringWeight]:
+    """All scoring weights, read fresh on every call so UI edits apply
+    to the very next scoring run with no restart or cache to invalidate."""
+    result = await session.execute(select(ScoringWeight).order_by(ScoringWeight.criterion))
+    return list(result.scalars())
+
+
+async def update_weight(session: AsyncSession, criterion: str, weight: float) -> ScoringWeight | None:
+    """Update one criterion's weight in place; returns None if it doesn't exist."""
+    row = await session.get(ScoringWeight, criterion)
+    if row is None:
+        return None
+    row.weight = weight
+    await session.commit()
+    await session.refresh(row)
+    return row
